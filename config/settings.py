@@ -280,5 +280,5 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
 CSRF_TRUSTED_ORIGINS = env.list(
-    "CSRF_TRUSTED_ORIGINS", default=["https://quickwash-backend.onrender.com"]
+    "CSRF_TRUSTED_ORIGINS", default=["https://quickwash-backend-w21t.onrender.com"]
 )

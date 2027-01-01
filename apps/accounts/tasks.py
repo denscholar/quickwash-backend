@@ -11,6 +11,7 @@ from cryptography.fernet import InvalidToken
 
 from apps.accounts.models import SMSOutbox
 from apps.accounts.services.otp_service import get_cipher
+from apps.accounts.services.sms_delivery_service import process_sms_outbox
 from apps.accounts.services.sms_service import (
     TermiiSMSProvider,
     SMSPermanentError,
@@ -22,80 +23,85 @@ logger = logging.getLogger(__name__)
 
 @shared_task(ignore_result=True)
 def send_sms_outbox(outbox_id):
+    return process_sms_outbox(outbox_id)
 
-    with transaction.atomic():
 
-        outbox = (
-            SMSOutbox.objects.select_for_update()
-            .select_related("otp")
-            .filter(pk=outbox_id)
-            .first()
-        )
+# @shared_task(ignore_result=True)
+# def send_sms_outbox(outbox_id):
 
-        if not outbox:
-            return
+#     with transaction.atomic():
 
-        if outbox.status != SMSOutbox.Status.PENDING:
-            return
+#         outbox = (
+#             SMSOutbox.objects.select_for_update()
+#             .select_related("otp")
+#             .filter(pk=outbox_id)
+#             .first()
+#         )
 
-        if outbox.next_attempt_at and outbox.next_attempt_at > timezone.now():
-            return
+#         if not outbox:
+#             return
 
-        if outbox.otp.is_used or outbox.otp.expires_at <= timezone.now():
-            outbox.status = SMSOutbox.Status.FAILED
-            outbox.last_error = "OTP expired or invalidated."
-            outbox.save()
-            return
+#         if outbox.status != SMSOutbox.Status.PENDING:
+#             return
 
-        outbox.status = SMSOutbox.Status.PROCESSING
-        outbox.processing_started_at = timezone.now()
-        outbox.attempts += 1
-        outbox.save()
+#         if outbox.next_attempt_at and outbox.next_attempt_at > timezone.now():
+#             return
 
-    # External HTTP request happens outside the transaction.
-    try:
-        message = get_cipher().decrypt(outbox.encrypted_message.encode()).decode()
+#         if outbox.otp.is_used or outbox.otp.expires_at <= timezone.now():
+#             outbox.status = SMSOutbox.Status.FAILED
+#             outbox.last_error = "OTP expired or invalidated."
+#             outbox.save()
+#             return
 
-        provider = TermiiSMSProvider()
+#         outbox.status = SMSOutbox.Status.PROCESSING
+#         outbox.processing_started_at = timezone.now()
+#         outbox.attempts += 1
+#         outbox.save()
 
-        message_id = provider.send(outbox.phone_number, message)
+#     # External HTTP request happens outside the transaction.
+#     try:
+#         message = get_cipher().decrypt(outbox.encrypted_message.encode()).decode()
 
-    except SMSPermanentError as exc:
+#         provider = TermiiSMSProvider()
 
-        SMSOutbox.objects.filter(
-            pk=outbox_id, status=SMSOutbox.Status.PROCESSING
-        ).update(status=SMSOutbox.Status.FAILED, last_error=str(exc))
+#         message_id = provider.send(outbox.phone_number, message)
 
-        return
+#     except SMSPermanentError as exc:
 
-    except (SMSUnknownOutcome, InvalidToken) as exc:
+#         SMSOutbox.objects.filter(
+#             pk=outbox_id, status=SMSOutbox.Status.PROCESSING
+#         ).update(status=SMSOutbox.Status.FAILED, last_error=str(exc))
 
-        SMSOutbox.objects.filter(
-            pk=outbox_id, status=SMSOutbox.Status.PROCESSING
-        ).update(status=SMSOutbox.Status.UNKNOWN, last_error=type(exc).__name__)
+#         return
 
-        logger.warning("SMS outcome requires investigation: %s", outbox_id)
+#     except (SMSUnknownOutcome, InvalidToken) as exc:
 
-        return
+#         SMSOutbox.objects.filter(
+#             pk=outbox_id, status=SMSOutbox.Status.PROCESSING
+#         ).update(status=SMSOutbox.Status.UNKNOWN, last_error=type(exc).__name__)
 
-    except Exception:
+#         logger.warning("SMS outcome requires investigation: %s", outbox_id)
 
-        SMSOutbox.objects.filter(
-            pk=outbox_id, status=SMSOutbox.Status.PROCESSING
-        ).update(
-            status=SMSOutbox.Status.UNKNOWN, last_error="Unexpected delivery error"
-        )
+#         return
 
-        logger.exception("Unexpected SMS processing error: %s", outbox_id)
+#     except Exception:
 
-        return
+#         SMSOutbox.objects.filter(
+#             pk=outbox_id, status=SMSOutbox.Status.PROCESSING
+#         ).update(
+#             status=SMSOutbox.Status.UNKNOWN, last_error="Unexpected delivery error"
+#         )
 
-    SMSOutbox.objects.filter(pk=outbox_id, status=SMSOutbox.Status.PROCESSING).update(
-        status=SMSOutbox.Status.ACCEPTED,
-        provider_message_id=message_id,
-        accepted_at=timezone.now(),
-        last_error=None,
-    )
+#         logger.exception("Unexpected SMS processing error: %s", outbox_id)
+
+#         return
+
+#     SMSOutbox.objects.filter(pk=outbox_id, status=SMSOutbox.Status.PROCESSING).update(
+#         status=SMSOutbox.Status.ACCEPTED,
+#         provider_message_id=message_id,
+#         accepted_at=timezone.now(),
+#         last_error=None,
+#     )
 
 
 @shared_task(ignore_result=True)

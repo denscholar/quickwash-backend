@@ -282,3 +282,15 @@ CSRF_COOKIE_SECURE = True
 CSRF_TRUSTED_ORIGINS = env.list(
     "CSRF_TRUSTED_ORIGINS", default=["https://quickwash-backend-w21t.onrender.com"]
 )
+
+
+# ==========================================
+# OTP DELIVERY MODE
+# ==========================================
+
+OTP_DELIVERY_MODE = env("OTP_DELIVERY_MODE", default="sync").lower()
+
+if OTP_DELIVERY_MODE not in ("sync", "celery"):
+    raise ValueError("OTP_DELIVERY_MODE must be either 'sync' or 'celery'.")
+
+SMS_PROVIDER = env("SMS_PROVIDER", default="termii")

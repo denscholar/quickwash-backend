@@ -294,3 +294,30 @@ if OTP_DELIVERY_MODE not in ("sync", "celery"):
     raise ValueError("OTP_DELIVERY_MODE must be either 'sync' or 'celery'.")
 
 SMS_PROVIDER = env("SMS_PROVIDER", default="termii")
+
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": "INFO",
+    },
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+        "apps.accounts": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}

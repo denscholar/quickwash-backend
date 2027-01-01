@@ -33,6 +33,10 @@ from apps.accounts.services.otp_service import (
     verify_phone_otp,
 )
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 # from apps.accounts.services.sms_service import send_otp_sms
 
 # ============================================================
@@ -117,13 +121,19 @@ class RegisterView(APIView):
 
                 user = serializer.save()
 
+                logger.info("QuickWash registration: user created.")
+
                 outbox = issue_phone_otp(user.id)
+
+                logger.info("QuickWash registration: OTP outbox created.")
 
                 transaction.on_commit(
                     lambda outbox_id=str(outbox.id): dispatch_sms_outbox(outbox_id)
                 )
 
         except IntegrityError:
+            logger.exception("QuickWash registration database integrity error.")
+            
             raise ValidationError({"detail": "Unable to register with these details."})
 
         return Response(
